@@ -14,8 +14,9 @@ process FASTQC {
     script:
     def args = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
+    def first_read = meta.single_end ? reads : reads[0]
+    def ext = first_read.name.endsWith('.gz') ? 'fastq.gz' : 'fastq'
     if (meta.single_end) {
-        def ext = reads.name.endsWith('.gz') ? 'fastq.gz' : 'fastq'
         """
         if [ ! -e "${prefix}.${ext}" ]; then
             ln -s "${reads}" "${prefix}.${ext}"
@@ -28,7 +29,6 @@ process FASTQC {
         END_VERSIONS
         """
     } else {
-        def ext = reads[0].name.endsWith('.gz') ? 'fastq.gz' : 'fastq'
         """
         if [ ! -e "${prefix}_1.${ext}" ]; then
             ln -s "${reads[0]}" "${prefix}_1.${ext}"
