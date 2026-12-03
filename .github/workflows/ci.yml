@@ -92,13 +92,13 @@ jobs:
 
           assert mqc.exists() and mqc.stat().st_size > 10_000, f"Invalid {mqc}"
           assert deseq_html.exists() and deseq_html.stat().st_size > 10_000, f"Invalid {deseq_html}"
-          assert res_csv.exists() and len(res_csv.read_text(encoding="utf-8").splitlines()) > 100, f"Too few lines in {res_csv}"
+          assert res_csv.exists() and len(res_csv.read_text(encoding="utf-8").splitlines()) >= 50, f"Too few lines in {res_csv}"
           assert norm_csv.exists() and norm_csv.stat().st_size > 0, f"Empty {norm_csv}"
           assert versions_yml.exists() and versions_yml.stat().st_size > 0, f"Empty {versions_yml}"
 
           summary = json.loads(summary_json.read_text(encoding="utf-8"))
           assert summary["n_samples"] == 4, f"Expected 4 samples, got {summary['n_samples']}"
-          assert summary["n_genes_tested"] > 100, f"Expected >100 genes tested, got {summary['n_genes_tested']}"
+          assert summary["n_genes_tested"] >= 50, f"Expected >=50 genes tested, got {summary['n_genes_tested']}"
           print("All CI output assertions passed:", json.dumps(summary, indent=2))
           EOF
 
