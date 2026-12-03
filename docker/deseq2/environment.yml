@@ -1,0 +1,25 @@
+name: base
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - r-base=4.4
+  - bioconductor-deseq2
+  - bioconductor-tximport
+  - r-ashr
+  - r-rmarkdown
+  - r-knitr
+  - pandoc
+  - r-ggplot2
+  - r-ggrepel
+  - r-pheatmap
+  - r-rcolorbrewer
+  - r-dt
+  - r-dplyr
+  - r-readr
+  - r-tibble
+  - r-tidyr
+  - r-scales
+  - r-optparse
+  - r-jsonlite
+  - r-cairo

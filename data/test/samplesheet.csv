@@ -1,0 +1,5 @@
+sample,condition,fastq_1,fastq_2
+RAP1_UNINDUCED_REP1,rap1_uninduced,data/test/fastq/RAP1_UNINDUCED_REP1_1.fastq.gz,data/test/fastq/RAP1_UNINDUCED_REP1_2.fastq.gz
+RAP1_UNINDUCED_REP2,rap1_uninduced,data/test/fastq/RAP1_UNINDUCED_REP2_1.fastq.gz,data/test/fastq/RAP1_UNINDUCED_REP2_2.fastq.gz
+RAP1_DEPLETED_REP1,rap1_depleted,data/test/fastq/RAP1_DEPLETED_REP1_1.fastq.gz,data/test/fastq/RAP1_DEPLETED_REP1_2.fastq.gz
+RAP1_DEPLETED_REP2,rap1_depleted,data/test/fastq/RAP1_DEPLETED_REP2_1.fastq.gz,data/test/fastq/RAP1_DEPLETED_REP2_2.fastq.gz

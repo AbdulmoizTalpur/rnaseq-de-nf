@@ -1,0 +1,370 @@
+---
+title: "Bulk RNA-seq Differential Expression Report"
+subtitle: "Automated Nextflow DSL2 • Salmon • tximport • DESeq2"
+date: "`r format(Sys.time(), '%Y-%m-%d %H:%M UTC', tz = 'UTC')`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float:
+      collapsed: false
+    toc_depth: 3
+    number_sections: true
+    code_folding: hide
+    self_contained: true
+    df_print: paged
+params:
+  bundle_path: ""
+---
+
+```{r setup, include=FALSE}
+options(bitmapType = "cairo")
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 8,
+  fig.height = 5.5,
+  dpi = 150
+)
+
+suppressPackageStartupMessages({
+  library(DESeq2)
+  library(ggplot2)
+  library(ggrepel)
+  library(pheatmap)
+  library(RColorBrewer)
+  library(DT)
+  library(dplyr)
+  library(scales)
+})
+
+if (!nzchar(params$bundle_path) || !file.exists(params$bundle_path)) {
+  stop("DESeq2 RDS bundle not found at bundle_path.")
+}
+
+bundle <- readRDS(params$bundle_path)
+res_df <- bundle$res_df
+vsd <- bundle$vsd
+coldata <- bundle$coldata
+raw_counts <- bundle$raw_counts
+ref_level <- bundle$reference_level
+trt_level <- bundle$treatment_level
+padj_cutoff <- bundle$padj_cutoff
+lfc_cutoff <- bundle$lfc_cutoff
+
+n_samples <- nrow(coldata)
+n_genes_input <- bundle$n_genes_input
+n_genes_tested <- bundle$n_genes_tested
+n_up <- sum(res_df$regulation == "Up")
+n_down <- sum(res_df$regulation == "Down")
+n_deg <- n_up + n_down
+```
+
+<style>
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 16px 0 24px 0;
+}
+.kpi-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-top: 4px solid #2c3e50;
+  border-radius: 6px;
+  padding: 12px 14px;
+  text-align: center;
+}
+.kpi-card.up { border-top-color: #c0392b; }
+.kpi-card.down { border-top-color: #2980b9; }
+.kpi-card.sig { border-top-color: #18bc9c; }
+.kpi-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+.kpi-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #1e293b;
+}
+.kpi-sub {
+  font-size: 12px;
+  color: #475569;
+  margin-top: 2px;
+}
+</style>
+
+# Executive Summary
+
+Differential gene expression analysis comparing **`r trt_level`** against reference **`r ref_level`** (`padj < `r padj_cutoff``, `|log2FoldChange| >= `r lfc_cutoff``).
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Contrast</div>
+    <div class="kpi-value" style="font-size: 15px;">`r trt_level` vs `r ref_level`</div>
+    <div class="kpi-sub">Reference: `r ref_level`</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Samples</div>
+    <div class="kpi-value">`r n_samples`</div>
+    <div class="kpi-sub">`r length(unique(coldata$condition))` conditions</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Genes Tested</div>
+    <div class="kpi-value">`r scales::comma(n_genes_tested)`</div>
+    <div class="kpi-sub">of `r scales::comma(n_genes_input)` quantified</div>
+  </div>
+  <div class="kpi-card sig">
+    <div class="kpi-label">Significant DEGs</div>
+    <div class="kpi-value">`r scales::comma(n_deg)`</div>
+    <div class="kpi-sub">padj &lt; `r padj_cutoff`</div>
+  </div>
+  <div class="kpi-card up">
+    <div class="kpi-label">Upregulated</div>
+    <div class="kpi-value" style="color:#c0392b;">`r scales::comma(n_up)`</div>
+    <div class="kpi-sub">log2FC &ge; `r lfc_cutoff`</div>
+  </div>
+  <div class="kpi-card down">
+    <div class="kpi-label">Downregulated</div>
+    <div class="kpi-value" style="color:#2980b9;">`r scales::comma(n_down)`</div>
+    <div class="kpi-sub">log2FC &le; -`r lfc_cutoff`</div>
+  </div>
+</div>
+
+# Experimental Design & Sequencing Depth QC
+
+```{r sample-table}
+sample_qc <- data.frame(
+  Sample = coldata$sample,
+  Condition = as.character(coldata$condition),
+  Total_Assigned_Counts = round(colSums(raw_counts)[coldata$sample], 0),
+  Detected_Genes_GT_0 = colSums(raw_counts > 0)[coldata$sample],
+  stringsAsFactors = FALSE
+)
+
+knitr::kable(
+  sample_qc,
+  row.names = FALSE,
+  format.args = list(big.mark = ","),
+  caption = "Sample metadata and gene-level count totals imported via tximport."
+)
+```
+
+```{r library-size-barplot, fig.height=4.2}
+ggplot(sample_qc, aes(x = reorder(Sample, Total_Assigned_Counts), y = Total_Assigned_Counts, fill = Condition)) +
+  geom_col(width = 0.65, alpha = 0.9) +
+  coord_flip() +
+  scale_y_continuous(labels = scales::comma) +
+  scale_fill_brewer(palette = "Set2") +
+  labs(
+    title = "Gene-Level Assigned Counts per Sample",
+    x = NULL,
+    y = "Total Gene-Level Counts"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "top")
+```
+
+# Exploratory Sample QC
+
+## Principal Component Analysis (PCA)
+
+```{r pca-plot}
+pca_data <- DESeq2::plotPCA(vsd, intgroup = "condition", returnData = TRUE)
+percent_var <- round(100 * attr(pca_data, "percentVar"), 1)
+
+ggplot(pca_data, aes(x = PC1, y = PC2, color = condition, label = name)) +
+  geom_point(size = 4, alpha = 0.9) +
+  ggrepel::geom_text_repel(size = 3.5, max.overlaps = 20, show.legend = FALSE) +
+  scale_color_brewer(palette = "Set1") +
+  labs(
+    title = "PCA of Variance-Stabilized Expression",
+    x = paste0("PC1 (", percent_var[1], "% variance)"),
+    y = paste0("PC2 (", percent_var[2], "% variance)"),
+    color = "Condition"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "top")
+```
+
+## Sample-to-Sample Euclidean Distance
+
+```{r sample-dist-heatmap, fig.height=5}
+vsd_mat <- SummarizedExperiment::assay(vsd)
+sample_dists <- dist(t(vsd_mat))
+sample_dist_matrix <- as.matrix(sample_dists)
+
+ann_col <- data.frame(Condition = coldata$condition, row.names = rownames(coldata))
+colors <- colorRampPalette(rev(RColorBrewer::brewer.pal(9, "Blues")))(255)
+
+pheatmap::pheatmap(
+  sample_dist_matrix,
+  clustering_distance_rows = sample_dists,
+  clustering_distance_cols = sample_dists,
+  annotation_col = ann_col,
+  col = colors,
+  main = "Sample-to-Sample Euclidean Distance (VST)"
+)
+```
+
+# Differential Expression Analysis
+
+## MA Plot
+
+```{r ma-plot}
+ma_df <- res_df %>%
+  dplyr::filter(!is.na(baseMean), baseMean > 0, !is.na(shrunk_log2FoldChange)) %>%
+  dplyr::mutate(
+    regulation = factor(regulation, levels = c("Up", "Down", "Not Significant"))
+  )
+
+ggplot(ma_df, aes(x = baseMean, y = shrunk_log2FoldChange, color = regulation)) +
+  geom_point(alpha = 0.65, size = 1.6) +
+  geom_hline(yintercept = 0, color = "#334155", linewidth = 0.5) +
+  geom_hline(yintercept = c(-lfc_cutoff, lfc_cutoff), linetype = "dashed", color = "#64748b", linewidth = 0.4) +
+  scale_x_log10(labels = scales::comma) +
+  scale_color_manual(values = c("Up" = "#c0392b", "Down" = "#2980b9", "Not Significant" = "#cbd5e1")) +
+  labs(
+    title = paste("MA Plot (ashr-shrunk LFC):", trt_level, "vs", ref_level),
+    x = "Mean Normalized Expression (log10)",
+    y = "Shrunk log2 Fold Change",
+    color = "Significance"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "top")
+```
+
+## Volcano Plot
+
+```{r volcano-plot}
+volc_df <- res_df %>%
+  dplyr::filter(!is.na(pvalue), !is.na(log2FoldChange)) %>%
+  dplyr::mutate(
+    plot_padj = ifelse(is.na(padj), 1, padj),
+    neg_log10_padj = -log10(pmax(plot_padj, .Machine$double.xmin))
+  )
+
+finite_vals <- volc_df$neg_log10_padj[is.finite(volc_df$neg_log10_padj) & volc_df$plot_padj > 0]
+cap_val <- if (length(finite_vals) > 0) max(finite_vals) + 5 else 10
+volc_df$neg_log10_padj[volc_df$plot_padj == 0] <- cap_val
+volc_df$neg_log10_padj <- pmin(volc_df$neg_log10_padj, cap_val)
+volc_df$regulation <- factor(volc_df$regulation, levels = c("Up", "Down", "Not Significant"))
+
+top_label_df <- volc_df %>%
+  dplyr::filter(regulation != "Not Significant") %>%
+  dplyr::arrange(plot_padj, pvalue) %>%
+  head(15)
+
+if (nrow(top_label_df) == 0) {
+  top_label_df <- volc_df %>%
+    dplyr::arrange(pvalue) %>%
+    head(10)
+}
+
+ggplot(volc_df, aes(x = log2FoldChange, y = neg_log10_padj, color = regulation)) +
+  geom_point(alpha = 0.7, size = 1.8) +
+  geom_vline(xintercept = c(-lfc_cutoff, lfc_cutoff), linetype = "dashed", color = "#64748b", linewidth = 0.4) +
+  geom_hline(yintercept = -log10(padj_cutoff), linetype = "dashed", color = "#64748b", linewidth = 0.4) +
+  ggrepel::geom_text_repel(
+    data = top_label_df,
+    aes(label = gene_symbol),
+    size = 3.2,
+    max.overlaps = 20,
+    show.legend = FALSE
+  ) +
+  scale_color_manual(values = c("Up" = "#c0392b", "Down" = "#2980b9", "Not Significant" = "#cbd5e1")) +
+  labs(
+    title = paste("Volcano Plot:", trt_level, "vs", ref_level),
+    x = "log2 Fold Change",
+    y = "-log10(Adjusted P-value)",
+    color = "Regulation"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "top")
+```
+
+## Top 30 Genes Heatmap
+
+```{r top-genes-heatmap, fig.height=6.5}
+sig_ids <- res_df %>%
+  dplyr::filter(regulation != "Not Significant") %>%
+  dplyr::pull(gene_id)
+
+if (length(sig_ids) >= 2) {
+  hm_ids <- head(sig_ids, 30)
+  hm_title <- paste("Top", length(hm_ids), "Significant DEGs (Row Z-score VST)")
+} else {
+  hm_ids <- head(res_df$gene_id, 30)
+  hm_title <- paste("Top", length(hm_ids), "Genes by P-value (Row Z-score VST)")
+}
+
+hm_ids <- intersect(hm_ids, rownames(vsd_mat))
+hm_mat <- vsd_mat[hm_ids, , drop = FALSE]
+
+# Guard against zero-variance rows before row scaling
+row_vars <- apply(hm_mat, 1, stats::var, na.rm = TRUE)
+hm_mat <- hm_mat[!is.na(row_vars) & row_vars > 0, , drop = FALSE]
+
+if (nrow(hm_mat) >= 2) {
+  sym_lookup <- setNames(res_df$gene_symbol, res_df$gene_id)
+  row_labels <- ifelse(
+    rownames(hm_mat) %in% names(sym_lookup),
+    sym_lookup[rownames(hm_mat)],
+    rownames(hm_mat)
+  )
+  rownames(hm_mat) <- make.unique(row_labels)
+
+  pheatmap::pheatmap(
+    hm_mat,
+    scale = "row",
+    annotation_col = ann_col,
+    color = colorRampPalette(rev(RColorBrewer::brewer.pal(11, "RdBu")))(100),
+    show_rownames = TRUE,
+    fontsize_row = 8,
+    main = hm_title
+  )
+} else {
+  cat("Insufficient non-zero-variance genes to plot heatmap.")
+}
+```
+
+# Interactive Differential Expression Table
+
+Showing the top 500 tested genes ranked by adjusted p-value (`padj`). Full unfiltered tables are saved to `deseq2_results_all.csv` and `deseq2_results_significant.csv`.
+
+```{r interactive-table}
+dt_df <- res_df %>%
+  head(500) %>%
+  dplyr::mutate(
+    baseMean = round(baseMean, 2),
+    log2FoldChange = round(log2FoldChange, 3),
+    shrunk_log2FoldChange = round(shrunk_log2FoldChange, 3),
+    lfcSE = round(lfcSE, 3),
+    stat = round(stat, 3),
+    pvalue = signif(pvalue, 3),
+    padj = signif(padj, 3)
+  )
+
+DT::datatable(
+  dt_df,
+  rownames = FALSE,
+  filter = "top",
+  options = list(
+    pageLength = 15,
+    scrollX = TRUE,
+    order = list(list(8, "asc"))
+  )
+)
+```
+
+# Methods & Software Reproducibility
+
+Raw sequencing reads were quality-checked with **FastQC**, adapter- and quality-trimmed with **fastp**, and quantified against the reference transcriptome using **Salmon** (`--validateMappings`). Transcript-level abundances were summarized to gene-level counts using **tximport**, and differential expression testing was performed with **DESeq2** (`~ condition`) with **ashr** log2 fold-change shrinkage.
+
+```{r session-info}
+sessionInfo()
+```

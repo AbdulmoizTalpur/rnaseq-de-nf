@@ -1,0 +1,25 @@
+# Nextflow runtime and outputs
+.nextflow/
+.nextflow.log*
+work/
+results/
+results_*/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# R
+.Rhistory
+.RData
+.Rproj.user/
+*.Rds
+*.rds
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

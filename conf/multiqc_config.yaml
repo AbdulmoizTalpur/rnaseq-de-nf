@@ -1,0 +1,31 @@
+title: "Bulk RNA-seq Differential Expression QC Report"
+subtitle: "Automated Nextflow DSL2 Pipeline (FastQC • fastp • Salmon)"
+intro_text: "Aggregated sequencing quality control, adapter trimming, and transcript pseudo-alignment metrics."
+report_comment: "Generated automatically by the rnaseq-de-nf Nextflow pipeline."
+
+module_order:
+  - fastqc:
+      name: "FastQC (Raw Reads)"
+      info: "Per-base sequence quality, GC content, and adapter contamination checks on raw FASTQ reads."
+  - fastp:
+      name: "fastp (Trimming & Filtering)"
+      info: "Adapter trimming, quality filtering, and post-trimming read retention summary."
+  - salmon:
+      name: "Salmon (Transcript Quantification)"
+      info: "Transcript-level pseudo-alignment mapping rate and fragment length distribution."
+
+report_section_order:
+  fastqc:
+    order: 1000
+  fastp:
+    order: 900
+  salmon:
+    order: 800
+  software_versions:
+    order: -1000
+
+extra_fn_clean_exts:
+  - ".fastq.gz"
+  - ".fq.gz"
+  - "_1"
+  - "_2"

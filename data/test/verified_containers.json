@@ -1,0 +1,9 @@
+{
+  "biocontainers": {
+    "fastqc": "quay.io/biocontainers/fastqc:0.12.1--hdfd78af_0",
+    "fastp": "quay.io/biocontainers/fastp:0.24.0--heae3180_1",
+    "salmon": "quay.io/biocontainers/salmon:1.10.3--h6dccd9a_2",
+    "multiqc": "quay.io/biocontainers/multiqc:1.27--pyhdfd78af_0"
+  },
+  "micromamba_base": "mambaorg/micromamba:2.0.5"
+}
