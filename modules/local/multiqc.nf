@@ -9,7 +9,7 @@ process MULTIQC {
 
     output:
     path "multiqc_report.html", emit: report
-    path "multiqc_data"       , emit: data
+    path "*_data"             , emit: data
     path "versions.yml"       , emit: versions
 
     script:
@@ -21,6 +21,7 @@ process MULTIQC {
 
     multiqc \\
         --force \\
+        --filename multiqc_report.html \\
         --config "${multiqc_config}" \\
         ${args} \\
         .
